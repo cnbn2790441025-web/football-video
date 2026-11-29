@@ -30,10 +30,16 @@ jobs:
       - name: Download Nara SAR INT8 CPU files
         run: |
           hf download YeeNyunn/nara-sar \
-            --local-dir nara-sar \
-            --include "requirements.txt" "transcribe.py" "sar_acoustic.py" \
-            "sar_decoder.py" "sar_syllables.py" "sar.json" \
-            "tokenizer.model" "language.lm" "onnx/acoustic.onnx"
+            requirements.txt transcribe.py sar_acoustic.py \
+            sar_decoder.py sar_syllables.py sar.json \
+            tokenizer.model language.lm onnx/acoustic.onnx \
+            --local-dir nara-sar
+
+      - name: Verify downloaded files
+        run: |
+          find nara-sar -maxdepth 3 -type f -print | sort
+          test -f nara-sar/requirements.txt
+          test -f nara-sar/onnx/acoustic.onnx
 
       - name: Install Nara SAR dependencies
         run: |
