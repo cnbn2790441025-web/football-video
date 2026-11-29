@@ -1,0 +1,44 @@
+name: Burmese Whisper Medium Transcription Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  whisper-transcription:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Whisper
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install openai-whisper
+
+      - name: Transcribe Burmese narration
+        run: |
+          python scripts/test-whisper-burmese-medium.py \
+            public/leeds-man-utd-narration.backup.mp3
+
+      - name: Upload transcription results
+        uses: actions/upload-artifact@v4
+        with:
+          name: leeds-man-utd-whisper-burmese-medium-test
+          path: whisper-medium-test-output/
+          if-no-files-found: error
+          retention-days: 7
