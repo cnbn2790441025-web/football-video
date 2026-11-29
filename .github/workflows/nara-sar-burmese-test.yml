@@ -48,12 +48,12 @@ jobs:
       - name: Transcribe Burmese narration
         run: |
           python scripts/test-nara-sar.py \
-            public/leeds-man-utd-narration.backup.mp3
+            public/assets/mp3/everton-liverpool.mp3
 
       - name: Upload results
         uses: actions/upload-artifact@v4
         with:
-          name: leeds-man-utd-nara-sar-test
+          name: everton-liverpool-nara-sar-test
           path: nara-sar-test-output/
           if-no-files-found: error
           retention-days: 7
