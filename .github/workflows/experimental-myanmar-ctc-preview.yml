@@ -56,6 +56,15 @@ jobs:
         run: |
           python scripts/test-myanmar-ctc-mixed.py "$MATCH_KEY"
 
+      - name: Upload CTC diagnostics (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-myanmar-ctc-diagnostics-${{ inputs.match_key }}
+          path: ctc-mixed-test-output/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Generate Preview JSON from current SRT
         env:
           MATCH_KEY: ${{ inputs.match_key }}
