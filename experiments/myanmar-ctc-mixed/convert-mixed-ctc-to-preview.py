@@ -22,6 +22,7 @@ def main():
     parser.add_argument("preview_json", type=Path)
     parser.add_argument("mixed_result_json", type=Path)
     parser.add_argument("output_json", type=Path)
+    parser.add_argument("--mapping-json", type=Path)
     args = parser.parse_args()
 
     preview_path = args.preview_json.resolve()
@@ -36,12 +37,20 @@ def main():
         fail(f"Mixed CTC result not found: {mixed_path}")
 
     preview = json.loads(preview_path.read_text(encoding="utf-8"))
+    updated = copy.deepcopy(preview)
+    replacements = []
+    if args.mapping_json:
+        mapping_path = args.mapping_json.resolve()
+        if not mapping_path.is_file():
+            fail(f"Mapping JSON not found: {mapping_path}")
+        mapping_data = json.loads(mapping_path.read_text(encoding="utf-8"))
+        replacements = mapping_data.get("replacements", [])
     mixed = json.loads(mixed_path.read_text(encoding="utf-8"))
 
     if mixed.get("alignment_status") != "COMPLETED":
         fail(f"Mixed CTC alignment status is not COMPLETED: {mixed.get('alignment_status')}")
 
-    captions = preview.get("captions")
+    captions = updated.get("captions")
     tokens = mixed.get("aligned_tokens")
 
     if not isinstance(captions, list) or not isinstance(tokens, list):
@@ -86,15 +95,19 @@ def main():
     preview_cursor = 0
     mapped_words = 0
     punctuation_words = 0
-    updated = copy.deepcopy(preview)
-
     for caption_index, caption in enumerate(updated["captions"]):
         words = caption.get("words")
         if not isinstance(words, list):
             fail(f"Caption {caption_index} has no valid words list.")
 
         for word_index, word in enumerate(words):
-            word_text = clean(word.get("text", ""))
+            comparison_text = word.get("text", "")
+            for replacement in replacements:
+                source = replacement.get("source", "")
+                target = replacement.get("target", "")
+                if source:
+                    comparison_text = comparison_text.replace(source, target)
+            word_text = clean(comparison_text)
 
             # Keep punctuation-only entries and their original timings.
             if not word_text:

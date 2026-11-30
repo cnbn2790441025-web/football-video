@@ -93,6 +93,7 @@ jobs:
           echo "Using CTC result: $RESULT_JSON"
 
           python experiments/myanmar-ctc-mixed/convert-mixed-ctc-to-preview.py \
+            --mapping-json "experiments/myanmar-ctc-mixed/${MATCH_KEY}.mapping.json" \
             experiments/myanmar-ctc-mixed/preview-generated-base.json \
             "$RESULT_JSON" \
             experiments/myanmar-ctc-mixed/preview-generated.json
