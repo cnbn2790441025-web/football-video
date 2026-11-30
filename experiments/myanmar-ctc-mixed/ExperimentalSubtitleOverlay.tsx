@@ -8,7 +8,7 @@ import {
   interpolateColors,
   Easing,
 } from "remotion";
-import preview from "./preview-converted-test.json";
+import preview from "./preview-generated.json";
 
 const FPS = 30;
 

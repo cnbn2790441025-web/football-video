@@ -2,6 +2,12 @@ name: Experimental Myanmar CTC Preview
 
 on:
   workflow_dispatch:
+    inputs:
+      match_key:
+        description: "Match asset key"
+        required: true
+        default: "arsenal-hull-city"
+        type: string
 
 permissions:
   contents: read
@@ -9,7 +15,7 @@ permissions:
 jobs:
   render-experimental-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
@@ -21,10 +27,68 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install dependencies
+      - name: Install Node dependencies
         run: npm ci
 
-      - name: Render experimental Myanmar CTC preview
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install CPU PyTorch and dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.8.0 torchaudio==2.8.0 \
+            --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install \
+            numpy==1.26.4 \
+            safetensors==0.7.0 \
+            huggingface_hub==0.36.0
+
+      - name: Run Mixed CTC alignment
+        env:
+          MATCH_KEY: ${{ inputs.match_key }}
+        run: |
+          python scripts/test-myanmar-ctc-mixed.py "$MATCH_KEY"
+
+      - name: Generate Preview JSON from current SRT
+        env:
+          MATCH_KEY: ${{ inputs.match_key }}
+        run: |
+          python experiments/myanmar-ctc-mixed/create-preview-from-srt.py \
+            experiments/myanmar-ctc-mixed/preview-converted-test.json \
+            "public/assets/srt/${MATCH_KEY}.srt" \
+            experiments/myanmar-ctc-mixed/preview-generated-base.json \
+            --match-key "$MATCH_KEY"
+
+      - name: Apply CTC word timings
+        env:
+          MATCH_KEY: ${{ inputs.match_key }}
+        run: |
+          RESULT_JSON="$(find ctc-mixed-test-output \
+            -maxdepth 2 \
+            -type f \
+            -path "*/${MATCH_KEY}-*/result.json" \
+            -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+
+          if [ -z "$RESULT_JSON" ]; then
+            echo "No Mixed CTC result.json found for $MATCH_KEY"
+            exit 1
+          fi
+
+          echo "Using CTC result: $RESULT_JSON"
+
+          python experiments/myanmar-ctc-mixed/convert-mixed-ctc-to-preview.py \
+            experiments/myanmar-ctc-mixed/preview-generated-base.json \
+            "$RESULT_JSON" \
+            experiments/myanmar-ctc-mixed/preview-generated.json
+
+      - name: Render experimental preview
         run: |
           mkdir -p experiments/myanmar-ctc-mixed/output
           npx remotion render \
@@ -34,10 +98,13 @@ jobs:
             --codec=h264 \
             --gl=swangle
 
-      - name: Upload experimental preview
+      - name: Upload experimental preview and CTC results
         uses: actions/upload-artifact@v4
         with:
-          name: experimental-myanmar-ctc-preview
-          path: experiments/myanmar-ctc-mixed/output/experimental-preview.mp4
+          name: experimental-myanmar-ctc-preview-${{ inputs.match_key }}
+          path: |
+            experiments/myanmar-ctc-mixed/output/experimental-preview.mp4
+            experiments/myanmar-ctc-mixed/preview-generated.json
+            ctc-mixed-test-output/
           if-no-files-found: error
           retention-days: 7

@@ -5,7 +5,7 @@ import {
   Composition,
   staticFile,
 } from "remotion";
-import preview from "./preview-converted-test.json";
+import preview from "./preview-generated.json";
 import { ExperimentalSubtitleOverlay } from "./ExperimentalSubtitleOverlay";
 
 const ExperimentalPreview: React.FC = () => (
