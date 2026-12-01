@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 import argparse
 import csv
+import difflib
+import unicodedata
 import importlib.util
+import itertools
 import json
 import re
 import sys
@@ -25,6 +28,9 @@ def load_base():
 
 
 def apply_replacements(text, replacements):
+    if not replacements:
+        return text, [(i, i + 1) for i in range(len(text))], []
+
     ordered = sorted(
         replacements,
         key=lambda item: len(item["source"]),
@@ -79,6 +85,183 @@ def apply_replacements(text, replacements):
     return "".join(output), output_map, replacement_log
 
 
+
+AUTO_SPELLING_ALIASES = {
+    "ကျနော့်": "ကျွန်တော့်",
+    "ကျွန်တော့်": "ကျွန်တော့်",
+}
+
+
+def _alias_candidates(text, spans):
+    for source, target in AUTO_SPELLING_ALIASES.items():
+        matches = list(re.finditer(re.escape(source), text))
+        if not matches:
+            continue
+
+        output, mapped, cursor = [], [], 0
+        for match in matches:
+            output.append(text[cursor:match.start()])
+            mapped.extend(spans[cursor:match.start()])
+            output.append(target)
+            source_span = (
+                min(x[0] for x in spans[match.start():match.end()]),
+                max(x[1] for x in spans[match.start():match.end()]),
+            )
+            mapped.extend([source_span] * len(target))
+            cursor = match.end()
+
+        output.append(text[cursor:])
+        mapped.extend(spans[cursor:])
+        yield "".join(output), mapped, "known_spelling_alias"
+
+
+def _mark_swap_candidates(text, spans):
+    for i in range(len(text) - 1):
+        pair = text[i:i + 2]
+        if pair not in ("\u103a\u1037", "\u1037\u103a"):
+            continue
+
+        chars = list(text)
+        mapped = list(spans)
+        chars[i], chars[i + 1] = chars[i + 1], chars[i]
+        mapped[i], mapped[i + 1] = mapped[i + 1], mapped[i]
+        yield "".join(chars), mapped, "myanmar_mark_order"
+
+
+def _nfc_candidate(text, spans):
+    normalized = unicodedata.normalize("NFC", text)
+    if normalized == text:
+        return None
+
+    mapped = [None] * len(normalized)
+    matcher = difflib.SequenceMatcher(
+        None, text, normalized, autojunk=False
+    )
+
+    for tag, a1, a2, b1, b2 in matcher.get_opcodes():
+        if tag == "equal":
+            for offset in range(b2 - b1):
+                mapped[b1 + offset] = spans[a1 + offset]
+        elif b2 > b1:
+            if a2 > a1:
+                source_span = (
+                    min(x[0] for x in spans[a1:a2]),
+                    max(x[1] for x in spans[a1:a2]),
+                )
+            else:
+                anchor = spans[min(a1, len(spans) - 1)]
+                source_span = (anchor[0], anchor[0] + 1)
+
+            for j in range(b1, b2):
+                mapped[j] = source_span
+
+    if all(x is not None for x in mapped):
+        return normalized, mapped, "unicode_nfc"
+
+    return None
+
+
+def auto_tokenize_run(text, trie, base, max_candidates=64, max_steps=2):
+    original_spans = [(i, i + 1) for i in range(len(text))]
+    direct = base.tokenize(text, trie)
+
+    if direct is not None:
+        return {
+            "tokens": direct,
+            "text": text,
+            "char_spans": original_spans,
+            "method": "original",
+            "ambiguity": False,
+        }
+
+    queue = [(text, original_spans, 0, "original")]
+    visited = {text}
+    valid = []
+    examined = 0
+    candidate_checks = 0
+
+    while (
+        queue
+        and examined < max_candidates
+        and candidate_checks < max_candidates
+    ):
+        current, current_spans, depth, parent_method = queue.pop(0)
+        examined += 1
+
+        if depth >= max_steps:
+            continue
+
+        nfc = _nfc_candidate(current, current_spans)
+        candidates = itertools.chain(
+            _alias_candidates(current, current_spans),
+            _mark_swap_candidates(current, current_spans),
+            (nfc,) if nfc is not None else (),
+        )
+
+        for candidate, candidate_spans, method in candidates:
+            if candidate_checks >= max_candidates:
+                break
+            if candidate in visited:
+                continue
+            visited.add(candidate)
+            candidate_checks += 1
+
+            if not candidate or len(candidate) > len(text) + 8:
+                continue
+
+            tokens = base.tokenize(candidate, trie)
+            cost = depth + 1
+
+            if tokens is not None:
+                valid.append({
+                    "cost": cost,
+                    "tokens": tokens,
+                    "text": candidate,
+                    "char_spans": candidate_spans,
+                    "method": method,
+                })
+            elif cost < max_steps:
+                queue.append((
+                    candidate,
+                    candidate_spans,
+                    cost,
+                    method,
+                ))
+
+            if examined + len(queue) >= max_candidates:
+                break
+
+    if not valid:
+        return {
+            "tokens": None,
+            "text": text,
+            "char_spans": original_spans,
+            "method": "unsupported",
+            "ambiguity": False,
+        }
+
+    best_cost = min(item["cost"] for item in valid)
+    best = {
+        item["text"]: item
+        for item in valid
+        if item["cost"] == best_cost
+    }
+
+    if len(best) != 1:
+        return {
+            "tokens": None,
+            "text": text,
+            "char_spans": original_spans,
+            "method": "ambiguous_auto_variant",
+            "ambiguity": True,
+            "candidate_count": len(best),
+        }
+
+    selected = next(iter(best.values()))
+    selected["ambiguity"] = False
+    return selected
+
+
 def write_json(path, data):
     path.write_text(
         json.dumps(data, ensure_ascii=False, indent=2),
@@ -89,24 +272,35 @@ def write_json(path, data):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("match_key")
-    parser.add_argument(
-        "--mapping",
-        default="experiments/myanmar-ctc-mixed/arsenal-hull-city.mapping.json",
-    )
+    parser.add_argument("--mapping", help="Optional explicit mapping JSON path")
     parser.add_argument("--model-dir")
+    parser.add_argument("--srt", type=Path, help="Optional SRT path relative to repository root")
+    parser.add_argument("--audio", type=Path, help="Optional audio path relative to repository root")
     args = parser.parse_args()
 
     base = load_base()
 
-    mapping_path = ROOT / args.mapping
-    mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
-
-    if mapping.get("match_key") != args.match_key:
-        raise ValueError("Mapping match_key does not match requested match.")
-
     match_key = args.match_key
-    srt_path = ROOT / "public" / "assets" / "srt" / f"{match_key}.srt"
-    audio_path = ROOT / "public" / "assets" / "mp3" / f"{match_key}.mp3"
+
+    if args.mapping:
+        mapping_path = (ROOT / args.mapping).resolve()
+    else:
+        candidates = [
+            ROOT / "experiments" / "myanmar-ctc-mixed" / f"{match_key}.mapping.json",
+            ROOT / "matches" / f"{match_key}.mapping.json",
+        ]
+        mapping_path = next((path for path in candidates if path.is_file()), None)
+
+    if mapping_path is not None:
+        mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
+        if mapping.get("match_key") != match_key:
+            raise ValueError("Mapping match_key does not match requested match.")
+        print(f"Using mapping: {mapping_path.relative_to(ROOT)}")
+    else:
+        mapping = {"match_key": match_key, "replacements": []}
+        print(f"No mapping found for {match_key}; using no replacements.")
+    srt_path = (ROOT / args.srt).resolve() if args.srt else ROOT / "public" / "assets" / "srt" / f"{match_key}.srt"
+    audio_path = (ROOT / args.audio).resolve() if args.audio else ROOT / "public" / "assets" / "mp3" / f"{match_key}.mp3"
 
     if not srt_path.is_file():
         raise FileNotFoundError(srt_path)
@@ -157,24 +351,44 @@ def main():
 
     trie = base.trie_for(vocab)
 
-    for run in runs:
-        tokens = base.tokenize(run["text"], trie)
+    for run_index, run in enumerate(runs, 1):
+        auto = auto_tokenize_run(run["text"], trie, base)
 
-        if tokens is None:
+        if auto["tokens"] is None:
             unsupported_runs.append({
+                "run": run_index,
                 "start": run["a"],
                 "end": run["b"],
                 "text": run["text"],
+                "method": auto["method"],
+                "ambiguity": auto.get("ambiguity", False),
+                "candidate_count": auto.get("candidate_count", 0),
             })
-        else:
-            tokenizer_results.append({
-                "run": run,
-                "tokens": tokens,
-            })
+            continue
+
+        tokenizer_results.append({
+            "run_index": run_index,
+            "run": run,
+            "tokens": auto["tokens"],
+            "candidate_text": auto["text"],
+            "char_spans": auto["char_spans"],
+            "method": auto["method"],
+        })
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     output_dir = OUTPUT_ROOT / f"{match_key}-{timestamp}"
     output_dir.mkdir(parents=True, exist_ok=False)
+
+    auto_replacements = [
+        {
+            "run": item["run_index"],
+            "original": item["run"]["text"],
+            "replacement": item["candidate_text"],
+            "method": item["method"],
+        }
+        for item in tokenizer_results
+        if item["method"] != "original"
+    ]
 
     result = {
         "match_key": match_key,
@@ -183,8 +397,10 @@ def main():
         "original_text": original_text,
         "transformed_text": transformed_text,
         "replacements": replacement_log,
+        "automatic_spelling_fallbacks": auto_replacements,
         "remaining_latin_words": latin_words,
         "unsupported_myanmar_runs": unsupported_runs,
+        "failed_alignment_runs": [],
         "tokenization": [],
         "aligned_tokens": [],
         "caption_results": [],
@@ -192,30 +408,36 @@ def main():
     }
 
     token_rows = []
-
     for item in tokenizer_results:
         run = item["run"]
+        char_spans = item["char_spans"]
 
         for token in item["tokens"]:
-            positions = run["positions"][token["a"]:token["b"]]
-
-            if not positions:
+            candidate_spans = char_spans[token["a"]:token["b"]]
+            if not candidate_spans:
                 continue
 
-            transformed_a = min(positions)
-            transformed_b = max(positions) + 1
+            local_a = min(span[0] for span in candidate_spans)
+            local_b = max(span[1] for span in candidate_spans)
+            transformed_positions = run["positions"][local_a:local_b]
+            if not transformed_positions:
+                continue
 
+            transformed_a = min(transformed_positions)
+            transformed_b = max(transformed_positions) + 1
             mapped = char_map[transformed_a:transformed_b]
+            if not mapped:
+                continue
+
             source_a = min(pair[0] for pair in mapped)
             source_b = max(pair[1] for pair in mapped)
-
             caption_ids = base.source_captions(
-                source_a,
-                source_b,
-                source_spans,
+                source_a, source_b, source_spans
             )
 
             row = {
+                "run": item["run_index"],
+                "auto_method": item["method"],
                 "token": token["text"],
                 "token_id": token["id"],
                 "transformed_start": transformed_a,
@@ -234,7 +456,6 @@ def main():
                     default=None,
                 ),
             }
-
             token_rows.append(row)
 
     result["tokenization"] = token_rows
@@ -252,7 +473,6 @@ def main():
                 if caption["index"] in row["caption_ids"]
             ],
         })
-
     result["caption_results"] = caption_rows
 
     write_json(output_dir / "result.json", result)
@@ -261,14 +481,13 @@ def main():
         "w", newline="", encoding="utf-8-sig"
     ) as file:
         fields = [
-            "token", "token_id",
+            "run", "auto_method", "token", "token_id",
             "transformed_start", "transformed_end",
             "source_start", "source_end",
             "caption_ids", "start", "end",
         ]
         writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
-
         for row in token_rows:
             csv_row = dict(row)
             csv_row["caption_ids"] = ",".join(
@@ -277,64 +496,140 @@ def main():
             writer.writerow(csv_row)
 
     (output_dir / "transformed.txt").write_text(
-        transformed_text,
-        encoding="utf-8",
+        transformed_text, encoding="utf-8"
     )
 
-    if latin_words or unsupported_runs or not token_rows:
-        result["alignment_status"] = "BLOCKED"
-        result["block_reason"] = (
-            "Remaining Latin words, unsupported Myanmar runs, or no tokenizable Myanmar tokens."
-        )
-        write_json(output_dir / "result.json", result)
+    print("Myanmar runs:", len(runs))
+    print("Tokenized runs:", len(tokenizer_results))
+    print("Automatic spelling fallbacks:", len(auto_replacements))
+    print("Unsupported Myanmar runs:", len(unsupported_runs))
+    print("Remaining Latin words:", latin_words)
+    print("Token count:", len(token_rows))
 
-        print("ALIGNMENT BLOCKED")
-        print("Remaining Latin words:", latin_words)
-        print("Unsupported Myanmar runs:", len(unsupported_runs))
+    if not token_rows:
+        result["alignment_status"] = "BLOCKED"
+        result["block_reason"] = "No Myanmar runs could be tokenized."
+        write_json(output_dir / "result.json", result)
+        print("ALIGNMENT BLOCKED: no tokenizable Myanmar runs.")
         print("Output:", output_dir)
         return 2
 
-    print("All Myanmar runs tokenized.")
-    print("Replacement count:", len(replacement_log))
-    print("Token count:", len(token_rows))
-    print("Output:", output_dir)
-
     model, cmvn, mel = base.load_bundle(
         Path(model_dir),
-        len(vocab),
+        max(int(value) for value in vocab.values()) + 1,
     )
-
     waveform = base.audio_load(audio_path)
-    log_probs = base.log_probs_for(
-        model,
-        cmvn,
-        mel,
-        waveform,
-    )
-
-    all_ids = [
-        row["token_id"]
-        for row in token_rows
-    ]
-
-    frame_spans, score = base.viterbi(log_probs, all_ids)
+    waveform_samples = waveform.shape[-1]
+    duration = waveform_samples / base.SR
 
     aligned = []
-    for row, frame in zip(token_rows, frame_spans):
-        first, last, token_score = frame
+    failed_runs = []
 
-        aligned.append({
-            **row,
-            "first_frame": first,
-            "last_frame": last,
-            "start_seconds": first * base.FRAME_SEC,
-            "end_seconds": (last + 1) * base.FRAME_SEC,
-            "mean_log_probability": token_score,
-        })
+    for item in tokenizer_results:
+        run = item["run"]
+        run_rows = [
+            row for row in token_rows
+            if row["run"] == item["run_index"]
+        ]
+        if not run_rows:
+            continue
+
+        source_positions = run["positions"]
+        if not source_positions:
+            continue
+
+        source_a = min(
+            char_map[position][0] for position in source_positions
+        )
+        source_b = max(
+            char_map[position][1] for position in source_positions
+        )
+
+        try:
+            window_start, window_end = base.window_for(
+                source_a, source_b, source_spans, duration
+            )
+            sample_start = max(0, int(window_start * base.SR))
+            sample_end = min(
+                waveform_samples, int(window_end * base.SR)
+            )
+            crop = waveform[..., sample_start:sample_end]
+
+            if crop.shape[-1] < int(0.15 * base.SR):
+                raise ValueError("Audio crop is shorter than 150 ms.")
+
+            log_probs = base.log_probs_for(
+                model, cmvn, mel, crop
+            )
+            ids = [row["token_id"] for row in run_rows]
+            frame_spans, score = base.viterbi(log_probs, ids)
+
+            if len(frame_spans) != len(run_rows):
+                raise ValueError(
+                    "Viterbi token count does not match run token count."
+                )
+
+            for row, frame in zip(run_rows, frame_spans):
+                first, last, token_score = frame
+                aligned.append({
+                    **row,
+                    "first_frame": first,
+                    "last_frame": last,
+                    "start_seconds": (
+                        window_start + first * base.FRAME_SEC
+                    ),
+                    "end_seconds": (
+                        window_start + (last + 1) * base.FRAME_SEC
+                    ),
+                    "mean_log_probability": token_score,
+                    "run_mean_frame_score": score,
+                })
+
+        except Exception as exc:
+            failed_runs.append({
+                "run": item["run_index"],
+                "text": run["text"],
+                "error": f"{type(exc).__name__}: {exc}",
+            })
 
     result["aligned_tokens"] = aligned
-    result["alignment_status"] = "COMPLETED"
-    result["mean_frame_score"] = score
+    result["failed_alignment_runs"] = failed_runs
+
+    aligned_run_count = len({row["run"] for row in aligned})
+    all_runs_succeeded = (
+        len(tokenizer_results) == len(runs)
+        and aligned_run_count == len(runs)
+        and not unsupported_runs
+        and not failed_runs
+        and not latin_words
+    )
+
+    if not aligned:
+        result["alignment_status"] = "BLOCKED"
+        result["block_reason"] = "No Myanmar runs could be aligned."
+        exit_code = 2
+    elif all_runs_succeeded:
+        result["alignment_status"] = "COMPLETED"
+        exit_code = 0
+    else:
+        result["alignment_status"] = "PARTIAL"
+        result["block_reason"] = (
+            "Some runs were unsupported, ambiguous, failed alignment, "
+            "or contain remaining Latin words."
+        )
+        exit_code = 0
+
+    result["aligned_run_count"] = len({
+        row["run"] for row in aligned
+    })
+    run_scores = {
+        row["run"]: row["run_mean_frame_score"]
+        for row in aligned
+    }
+    result["mean_frame_score"] = (
+        sum(run_scores.values()) / len(run_scores)
+        if run_scores else None
+    )
 
     write_json(output_dir / "result.json", result)
 
@@ -347,10 +642,12 @@ def main():
             writer.writeheader()
             writer.writerows(aligned)
 
-    print("ALIGNMENT COMPLETED")
+    print("ALIGNMENT", result["alignment_status"])
     print("Aligned tokens:", len(aligned))
-    print("Mean frame score:", score)
+    print("Aligned runs:", result["aligned_run_count"])
+    print("Failed alignment runs:", len(failed_runs))
     print("Output:", output_dir)
+    return exit_code
 
 
 if __name__ == "__main__":
