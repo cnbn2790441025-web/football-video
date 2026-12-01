@@ -91,6 +91,12 @@ jobs:
             printf '{"home":{"available":false,"matches":[]},"away":{"available":false,"matches":[]}}\n' > src/activeResults.json
           fi
 
+          node experiments/myanmar-ctc-mixed/generate-recent-form-cues.js \
+            "$MATCH_FILE" "$SRT_SOURCE" \
+            src/activeResults.json src/activeCues.json \
+            src/activeCues.generated.json
+          mv src/activeCues.generated.json src/activeCues.json
+
           AUDIO_PUBLIC_RELATIVE="${AUDIO_SOURCE#public/}"
           {
             echo "MATCH_KEY=$MATCH_KEY"

@@ -681,7 +681,7 @@ const CueTimeline: React.FC = () => {
     text: string;
     words?: { text?: string; start?: number; end?: number }[];
   }[];
-  const cues = activeCues as CueItem[];
+  const cues = (activeCues as CueItem[]).filter((cue) => cue.kind !== "player" && cue.kind !== "tactical") as CueItem[];
   const cueStartFrames = cues.flatMap((item) => {
     const itemCaption = captions[item.captionIndex - 1];
     if (!itemCaption || itemCaption.end <= itemCaption.start) return [];
@@ -717,8 +717,13 @@ const CueTimeline: React.FC = () => {
           (startFrame) => startFrame > from
         );
 
+        const configuredEndFrame =
+          cue.kind === "results" && cue.endSeconds != null
+            ? Math.round(cue.endSeconds * 30)
+            : videoDurationInFrames;
         const cueEndFrame = Math.min(
-          nextCueStartFrame ?? videoDurationInFrames,
+          nextCueStartFrame ?? configuredEndFrame,
+          configuredEndFrame,
           audienceQuestionStartFrame,
           videoDurationInFrames,
         );
