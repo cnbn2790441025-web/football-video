@@ -92,6 +92,7 @@ def main():
     parser.add_argument("srt", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--match-key", help="Override the template matchKey")
+    parser.add_argument("--audio", help="Audio path relative to the public directory")
     args = parser.parse_args()
 
     if args.output.exists():
@@ -144,6 +145,8 @@ def main():
         })
 
     preview["captions"] = captions
+    if args.audio:
+        preview["audio"] = args.audio
     preview["durationSeconds"] = max(c["end"] for c in source_captions)
     preview["characterEnd"] = clean_length
     preview["tokens"] = []
