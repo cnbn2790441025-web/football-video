@@ -1,9 +1,9 @@
 import { registerRoot } from "remotion";
 import React from "react";
-import { ExperimentalPreviewEntry } from "./ExperimentalPreview";
+import { ExperimentalFullVisualCtcEntry } from "./ExperimentalFullVisualComposition";
 
 const ExperimentalRoot: React.FC = () => (
-  <ExperimentalPreviewEntry />
+  <ExperimentalFullVisualCtcEntry />
 );
 
 registerRoot(ExperimentalRoot);

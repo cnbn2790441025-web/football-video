@@ -35,26 +35,145 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg
+      - name: Install FFmpeg and Myanmar fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra fontconfig
+          fc-cache -f
 
-      - name: Install CPU PyTorch and dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install torch==2.8.0 torchaudio==2.8.0 \
-            --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install \
-            numpy==1.26.4 \
-            safetensors==0.7.0 \
-            huggingface_hub==0.36.0
-
-      - name: Run Mixed CTC alignment
+      - name: Prepare metadata-selected assets and visual data
         env:
           MATCH_KEY: ${{ inputs.match_key }}
         run: |
-          python scripts/test-myanmar-ctc-mixed.py "$MATCH_KEY"
+          set -euo pipefail
+          MATCH_FILE="matches/${MATCH_KEY}.json"
+
+          if [[ ! -f "$MATCH_FILE" ]]; then
+            echo "Match JSON not found: $MATCH_FILE"
+            exit 1
+          fi
+
+          AUDIO_SOURCE="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).audioFile || ""' "$MATCH_FILE")"
+          SRT_SOURCE="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).subtitleFile || ""' "$MATCH_FILE")"
+
+          for SOURCE in "$AUDIO_SOURCE" "$SRT_SOURCE"; do
+            if [[ "$SOURCE" = /* || "$SOURCE" != public/* || "$SOURCE" == *".."* || "$SOURCE" == *\\* ]]; then
+              echo "Unsafe media path: $SOURCE"
+              exit 1
+            fi
+          done
+
+          if [[ "$AUDIO_SOURCE" != *.mp3 || "$SRT_SOURCE" != *.srt ]]; then
+            echo "MP3 and SRT paths are required."
+            exit 1
+          fi
+
+          if [[ ! -f "$AUDIO_SOURCE" || ! -f "$SRT_SOURCE" ]]; then
+            echo "Selected MP3 or SRT file does not exist."
+            exit 1
+          fi
+
+          mkdir -p src
+          cp "$MATCH_FILE" src/matchData.json
+          node scripts/srt-to-json.mjs "$SRT_SOURCE" src/activeCaptions.json
+
+          CUE_SOURCE="matches/${MATCH_KEY}.cues.json"
+          if [[ -f "$CUE_SOURCE" ]]; then
+            cp "$CUE_SOURCE" src/activeCues.json
+          else
+            printf '[]\n' > src/activeCues.json
+          fi
+
+          RESULTS_SOURCE="matches/${MATCH_KEY}.results.json"
+          if [[ -f "$RESULTS_SOURCE" ]]; then
+            cp "$RESULTS_SOURCE" src/activeResults.json
+          else
+            printf '{"home":{"available":false,"matches":[]},"away":{"available":false,"matches":[]}}\n' > src/activeResults.json
+          fi
+
+          AUDIO_PUBLIC_RELATIVE="${AUDIO_SOURCE#public/}"
+          {
+            echo "MATCH_KEY=$MATCH_KEY"
+            echo "AUDIO_SOURCE=$AUDIO_SOURCE"
+            echo "SRT_SOURCE=$SRT_SOURCE"
+            echo "AUDIO_PUBLIC_RELATIVE=$AUDIO_PUBLIC_RELATIVE"
+          } >> "$GITHUB_ENV"
+
+          echo "Selected match: $MATCH_KEY"
+          echo "Audio: $AUDIO_SOURCE"
+          echo "Subtitles: $SRT_SOURCE"
+
+      - name: Install CPU PyTorch and CTC dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==1.26.4 safetensors==0.7.0 huggingface_hub==0.36.0 cmudict==1.1.3
+
+      - name: Run Mixed CTC alignment
+        run: |
+          set -euo pipefail
+          python scripts/test-myanmar-ctc-mixed.py "$MATCH_KEY" \
+            --srt "$SRT_SOURCE" \
+            --audio "$AUDIO_SOURCE"
+
+      - name: Generate Preview JSON from selected SRT
+        run: |
+          set -euo pipefail
+          python experiments/myanmar-ctc-mixed/create-preview-from-srt.py \
+            experiments/myanmar-ctc-mixed/preview-converted-test.json \
+            "$SRT_SOURCE" \
+            experiments/myanmar-ctc-mixed/preview-generated-base.json \
+            --match-key "$MATCH_KEY" \
+            --audio "$AUDIO_PUBLIC_RELATIVE"
+
+      - name: Apply CTC word timings
+        run: |
+          set -euo pipefail
+          RESULT_JSON="$(find ctc-mixed-test-output \
+            -maxdepth 3 \
+            -type f \
+            -path "*/${MATCH_KEY}-*/result.json" \
+            -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+
+          if [[ -z "$RESULT_JSON" ]]; then
+            echo "No Mixed CTC result.json found for $MATCH_KEY"
+            exit 1
+          fi
+
+          EXPERIMENT_MAPPING="experiments/myanmar-ctc-mixed/${MATCH_KEY}.mapping.json"
+          MATCH_MAPPING="matches/${MATCH_KEY}.mapping.json"
+
+          if [[ -f "$EXPERIMENT_MAPPING" ]]; then
+            MAPPING_JSON="$EXPERIMENT_MAPPING"
+          elif [[ -f "$MATCH_MAPPING" ]]; then
+            MAPPING_JSON="$MATCH_MAPPING"
+          else
+            MAPPING_JSON=""
+          fi
+
+          if [[ -n "$MAPPING_JSON" ]]; then
+            python experiments/myanmar-ctc-mixed/convert-mixed-ctc-to-preview.py \
+              --mapping-json "$MAPPING_JSON" \
+              experiments/myanmar-ctc-mixed/preview-generated-base.json \
+              "$RESULT_JSON" \
+              experiments/myanmar-ctc-mixed/preview-generated.json
+          else
+            python experiments/myanmar-ctc-mixed/convert-mixed-ctc-to-preview.py \
+              experiments/myanmar-ctc-mixed/preview-generated-base.json \
+              "$RESULT_JSON" \
+              experiments/myanmar-ctc-mixed/preview-generated.json
+          fi
+
+      - name: Render full-visual Experimental CTC preview
+        run: |
+          set -euo pipefail
+          mkdir -p experiments/myanmar-ctc-mixed/output
+          npx remotion render \
+            experiments/myanmar-ctc-mixed/entry.tsx \
+            ExperimentalFullVisualCtcPreview \
+            experiments/myanmar-ctc-mixed/output/experimental-preview.mp4 \
+            --codec=h264 \
+            --gl=swangle
 
       - name: Upload CTC diagnostics (always)
         if: always()
@@ -65,56 +184,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Generate Preview JSON from current SRT
-        env:
-          MATCH_KEY: ${{ inputs.match_key }}
-        run: |
-          python experiments/myanmar-ctc-mixed/create-preview-from-srt.py \
-            experiments/myanmar-ctc-mixed/preview-converted-test.json \
-            "public/assets/srt/${MATCH_KEY}.srt" \
-            experiments/myanmar-ctc-mixed/preview-generated-base.json \
-            --match-key "$MATCH_KEY"
-
-      - name: Apply CTC word timings
-        env:
-          MATCH_KEY: ${{ inputs.match_key }}
-        run: |
-          RESULT_JSON="$(find ctc-mixed-test-output \
-            -maxdepth 2 \
-            -type f \
-            -path "*/${MATCH_KEY}-*/result.json" \
-            -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
-
-          if [ -z "$RESULT_JSON" ]; then
-            echo "No Mixed CTC result.json found for $MATCH_KEY"
-            exit 1
-          fi
-
-          echo "Using CTC result: $RESULT_JSON"
-
-          python experiments/myanmar-ctc-mixed/convert-mixed-ctc-to-preview.py \
-            --mapping-json "experiments/myanmar-ctc-mixed/${MATCH_KEY}.mapping.json" \
-            experiments/myanmar-ctc-mixed/preview-generated-base.json \
-            "$RESULT_JSON" \
-            experiments/myanmar-ctc-mixed/preview-generated.json
-
-      - name: Render experimental preview
-        run: |
-          mkdir -p experiments/myanmar-ctc-mixed/output
-          npx remotion render \
-            experiments/myanmar-ctc-mixed/entry.tsx \
-            ExperimentalMyanmarCtcPreview \
-            experiments/myanmar-ctc-mixed/output/experimental-preview.mp4 \
-            --codec=h264 \
-            --gl=swangle
-
-      - name: Upload experimental preview and CTC results
+      - name: Upload Experimental preview and word timings
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: experimental-myanmar-ctc-preview-${{ inputs.match_key }}
           path: |
             experiments/myanmar-ctc-mixed/output/experimental-preview.mp4
             experiments/myanmar-ctc-mixed/preview-generated.json
-            ctc-mixed-test-output/
+            src/activeCaptions.json
           if-no-files-found: error
           retention-days: 7
