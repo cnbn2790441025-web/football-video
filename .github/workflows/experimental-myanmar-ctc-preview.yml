@@ -170,6 +170,17 @@ jobs:
               experiments/myanmar-ctc-mixed/preview-generated.json
           fi
 
+          if [[ -n "$MAPPING_JSON" ]]; then
+            python experiments/myanmar-ctc-mixed/generate-player-cue-timing.py \
+              src/activeCues.json \
+              experiments/myanmar-ctc-mixed/preview-generated.json \
+              "$MAPPING_JSON" \
+              src/activeCues.player-timed.json
+            mv src/activeCues.player-timed.json src/activeCues.json
+          else
+            echo "No mapping JSON; keeping existing player cue timing."
+          fi
+
       - name: Render full-visual Experimental CTC preview
         run: |
           set -euo pipefail

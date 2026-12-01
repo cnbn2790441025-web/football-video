@@ -576,7 +576,7 @@ export const TacticalGraphic: React.FC<{
 
 export type CueItem =
   | { captionIndex: number; kind: "tactical"; type: string; title: string; subtitle: string }
-  | { captionIndex: number; kind: "player"; team: "home" | "away"; name: string; image: string; role: string; offsetSeconds?: number; durationSeconds?: number }
+  | { captionIndex: number; kind: "player"; team: "home" | "away"; name: string; image: string; role: string; startSeconds?: number; offsetSeconds?: number; durationSeconds?: number }
   | { captionIndex: number; kind: "results"; team: "home" | "away"; spokenTeamName?: string; startSeconds?: number; endSeconds?: number }
   | { captionIndex: number; kind: "prediction" };
 
@@ -681,7 +681,7 @@ const CueTimeline: React.FC = () => {
     text: string;
     words?: { text?: string; start?: number; end?: number }[];
   }[];
-  const cues = (activeCues as CueItem[]).filter((cue) => cue.kind !== "player" && cue.kind !== "tactical") as CueItem[];
+  const cues = (activeCues as CueItem[]).filter((cue) => cue.kind !== "tactical") as CueItem[];
   const cueStartFrames = cues.flatMap((item) => {
     const itemCaption = captions[item.captionIndex - 1];
     if (!itemCaption || itemCaption.end <= itemCaption.start) return [];
@@ -689,7 +689,9 @@ const CueTimeline: React.FC = () => {
     const itemOffset = item.kind === "player" ? item.offsetSeconds ?? 0 : 0;
     const itemStartSeconds = item.kind === "results"
       ? item.startSeconds ?? itemCaption.start
-      : itemCaption.start + itemOffset;
+      : item.kind === "player"
+        ? item.startSeconds ?? itemCaption.start + itemOffset
+        : itemCaption.start;
 
     return [Math.max(0, Math.round(itemStartSeconds * 30))];
   }).sort((a, b) => a - b);
@@ -703,13 +705,11 @@ const CueTimeline: React.FC = () => {
 
         const isPlayer = cue.kind === "player";
         const offset = isPlayer ? cue.offsetSeconds ?? 0 : 0;
-        const resultsStart = cue.kind === "results"
-          ? cue.startSeconds ?? caption.start
+        const cueStartSeconds = cue.kind === "results" || cue.kind === "player"
+          ? cue.startSeconds ?? caption.start + offset
           : caption.start;
 
-        const from = cue.kind === "results"
-          ? Math.max(0, Math.round(resultsStart * 30))
-          : Math.max(0, Math.round((caption.start + offset) * 30));
+        const from = Math.max(0, Math.round(cueStartSeconds * 30));
 
         if (from >= audienceQuestionStartFrame) return null;
 
