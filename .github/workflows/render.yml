@@ -236,6 +236,15 @@ jobs:
           console.log('Final cue counts:', JSON.stringify(counts));
           NODE
 
+      - name: Apply CTC timing to Prediction cues
+        run: |
+          set -euo pipefail
+          python experiments/myanmar-ctc-mixed/generate-prediction-cue-timing.py \
+            src/activeCues.json \
+            src/activeCaptions.json \
+            src/activeCues.prediction-timed.json
+          mv src/activeCues.prediction-timed.json src/activeCues.json
+
       - name: Render video
         run: |
           mkdir -p out
