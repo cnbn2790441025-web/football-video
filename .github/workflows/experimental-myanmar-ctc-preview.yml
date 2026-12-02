@@ -181,6 +181,15 @@ jobs:
             echo "No mapping JSON; keeping existing player cue timing."
           fi
 
+      - name: Apply CTC timing to Tactical cues
+        run: |
+          set -euo pipefail
+          python experiments/myanmar-ctc-mixed/generate-tactical-cue-timing.py \
+            src/activeCues.json \
+            experiments/myanmar-ctc-mixed/preview-generated.json \
+            src/activeCues.tactical-timed.json
+          mv src/activeCues.tactical-timed.json src/activeCues.json
+
       - name: Render full-visual Experimental CTC preview
         run: |
           set -euo pipefail
