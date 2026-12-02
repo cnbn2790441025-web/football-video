@@ -190,6 +190,15 @@ jobs:
             src/activeCues.tactical-timed.json
           mv src/activeCues.tactical-timed.json src/activeCues.json
 
+      - name: Apply CTC timing to Prediction cues
+        run: |
+          set -euo pipefail
+          python experiments/myanmar-ctc-mixed/generate-prediction-cue-timing.py \
+            src/activeCues.json \
+            experiments/myanmar-ctc-mixed/preview-generated.json \
+            src/activeCues.prediction-timed.json
+          mv src/activeCues.prediction-timed.json src/activeCues.json
+
       - name: Render full-visual Experimental CTC preview
         run: |
           set -euo pipefail
