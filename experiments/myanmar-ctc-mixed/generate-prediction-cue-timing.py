@@ -22,9 +22,39 @@ def read_json(path, label):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def find_trigger(combined, ranges, trigger):
+    trigger = norm(trigger)
+    if not trigger:
+        return None, "missing trigger"
+
+    positions = []
+    offset = 0
+
+    while True:
+        found = combined.find(trigger, offset)
+        if found < 0:
+            break
+        positions.append(found)
+        offset = found + 1
+
+    if len(positions) != 1:
+        return None, "not found" if not positions else "ambiguous match"
+
+    found = positions[0]
+    matched_words = [
+        item for item in ranges
+        if found < item[1] and found + len(trigger) > item[0]
+    ]
+
+    if not matched_words:
+        return None, "no timed word found"
+
+    return matched_words, None
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Set Prediction cue startSeconds from CTC word timings."
+        description="Set Prediction cue startSeconds and endSeconds from CTC word timings."
     )
     parser.add_argument("cues_json", type=Path)
     parser.add_argument("preview_json", type=Path)
@@ -45,12 +75,15 @@ def main():
     if not isinstance(cues, list):
         raise ValueError("Cue JSON must be a list.")
 
-    captions = preview if isinstance(preview, list) else preview.get("captions") if isinstance(preview, dict) else None
+    captions = (
+        preview if isinstance(preview, list)
+        else preview.get("captions") if isinstance(preview, dict)
+        else None
+    )
     if not isinstance(captions, list):
         raise ValueError("Preview captions must be a list.")
 
     updated = copy.deepcopy(cues)
-
     combined = ""
     ranges = []
 
@@ -63,12 +96,12 @@ def main():
             if not isinstance(word, dict):
                 continue
 
-            text = norm(word.get("text", ""))
+            word_text = norm(word.get("text", ""))
             start = word.get("start")
             end = word.get("end")
 
             if (
-                not text
+                not word_text
                 or not isinstance(start, (int, float))
                 or not math.isfinite(start)
                 or not isinstance(end, (int, float))
@@ -78,10 +111,15 @@ def main():
                 continue
 
             word_start = len(combined)
-            combined += text
-            ranges.append(
-                (word_start, len(combined), float(start), caption_index, word_index)
-            )
+            combined += word_text
+            ranges.append((
+                word_start,
+                len(combined),
+                float(start),
+                float(end),
+                caption_index,
+                word_index,
+            ))
 
     timed = 0
     skipped = []
@@ -90,47 +128,42 @@ def main():
         if not isinstance(cue, dict) or cue.get("kind") != "prediction":
             continue
 
-        trigger = norm(cue.get("triggerText", ""))
-        if not trigger:
-            skipped.append("Prediction cue: missing triggerText")
-            continue
+        start_text = cue.get("startTriggerText") or cue.get("triggerText", "")
+        end_text = cue.get("endTriggerText", "")
 
-        positions = []
-        offset = 0
+        start_words, start_error = find_trigger(combined, ranges, start_text)
+        end_words, end_error = find_trigger(combined, ranges, end_text)
 
-        while True:
-            found = combined.find(trigger, offset)
-            if found < 0:
-                break
-            positions.append(found)
-            offset = found + 1
-
-        if len(positions) != 1:
-            status = "not found" if not positions else "ambiguous match"
-            skipped.append(f"Prediction cue '{cue.get('triggerText')}': {status}")
-            continue
-
-        found = positions[0]
-        first_word = next(
-            (
-                item for item in ranges
-                if found < item[1] and found + len(trigger) > item[0]
-            ),
-            None,
-        )
-
-        if first_word is None:
+        if start_error:
             skipped.append(
-                f"Prediction cue '{cue.get('triggerText')}': no timed word found"
+                f"Prediction start trigger '{start_text}': {start_error}"
+            )
+            continue
+
+        if end_error:
+            skipped.append(
+                f"Prediction end trigger '{end_text}': {end_error}"
+            )
+            continue
+
+        first_word = start_words[0]
+        last_word = end_words[-1]
+
+        if last_word[3] <= first_word[2]:
+            skipped.append(
+                f"Prediction end trigger '{end_text}' occurs before start trigger '{start_text}'"
             )
             continue
 
         cue["startSeconds"] = round(first_word[2], 3)
+        cue["endSeconds"] = round(last_word[3], 3)
         timed += 1
+
         print(
-            f"Prediction: {cue.get('triggerText')} "
-            f"startSeconds={cue['startSeconds']:.3f}s "
-            f"(CTC caption {first_word[3]})"
+            f"Prediction: start '{start_text}' "
+            f"at {cue['startSeconds']:.3f}s; "
+            f"end '{end_text}' "
+            f"at {cue['endSeconds']:.3f}s"
         )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)

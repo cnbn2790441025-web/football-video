@@ -9,11 +9,12 @@
     "offsetSeconds": 0
   },
   {
-    "captionIndex": 5,
+    "captionIndex": 6,
     "kind": "tactical",
-    "type": "low-block",
-    "title": "ARS vs HUL · LOW BLOCK",
-    "subtitle": "Stay compact • protect central space"
+    "type": "passing",
+    "title": "ARS vs HUL · LINK-UP PLAY",
+    "subtitle": "Quick combinations • challenge Hull’s defensive line",
+    "triggerText": "ချိတ်ဆက်ကစားပုံက"
   },
   {
     "captionIndex": 6,
@@ -26,6 +27,8 @@
   },
   {
     "captionIndex": 10,
-    "kind": "prediction"
+    "kind": "prediction",
+    "startTriggerText": "ဘောလုံးဒေတာ",
+    "endTriggerText": "ခန့်မှန်းထားပါတယ်"
   }
 ]

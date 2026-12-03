@@ -578,7 +578,7 @@ export type CueItem =
   | { captionIndex: number; kind: "tactical"; type: string; title: string; subtitle: string }
   | { captionIndex: number; kind: "player"; team: "home" | "away"; name: string; image: string; role: string; startSeconds?: number; offsetSeconds?: number; durationSeconds?: number }
   | { captionIndex: number; kind: "results"; team: "home" | "away"; spokenTeamName?: string; startSeconds?: number; endSeconds?: number }
-  | { captionIndex: number; kind: "prediction" };
+  | { captionIndex: number; kind: "prediction"; startSeconds?: number; endSeconds?: number; startTriggerText?: string; endTriggerText?: string; triggerText?: string };
 
 const normalizeCueText = (value = "") => String(value)
   .normalize("NFD")
@@ -687,7 +687,7 @@ const CueTimeline: React.FC = () => {
     if (!itemCaption || itemCaption.end <= itemCaption.start) return [];
 
     const itemOffset = item.kind === "player" ? item.offsetSeconds ?? 0 : 0;
-    const itemStartSeconds = item.kind === "results"
+    const itemStartSeconds = item.kind === "results" || item.kind === "prediction"
       ? item.startSeconds ?? itemCaption.start
       : item.kind === "player"
         ? item.startSeconds ?? itemCaption.start + itemOffset
@@ -705,7 +705,7 @@ const CueTimeline: React.FC = () => {
 
         const isPlayer = cue.kind === "player";
         const offset = isPlayer ? cue.offsetSeconds ?? 0 : 0;
-        const cueStartSeconds = cue.kind === "results" || cue.kind === "player"
+        const cueStartSeconds = cue.kind === "results" || cue.kind === "player" || cue.kind === "prediction"
           ? cue.startSeconds ?? caption.start + offset
           : caption.start;
 
@@ -718,13 +718,15 @@ const CueTimeline: React.FC = () => {
         );
 
         const configuredEndFrame =
-          cue.kind === "results" && cue.endSeconds != null
-            ? Math.round(cue.endSeconds * 30)
+        cue.kind === "results" && cue.endSeconds != null
+          ? Math.round(cue.endSeconds * 30)
+          : cue.kind === "prediction"
+            ? Math.round((cue.endSeconds ?? caption.end) * 30)
             : videoDurationInFrames;
         const cueEndFrame = Math.min(
           nextCueStartFrame ?? configuredEndFrame,
           configuredEndFrame,
-          audienceQuestionStartFrame,
+          cue.kind === "prediction" ? configuredEndFrame : audienceQuestionStartFrame,
           videoDurationInFrames,
         );
 
@@ -745,7 +747,7 @@ const CueTimeline: React.FC = () => {
             ) : cue.kind === "results" ? (
               <ResultsGraphic team={cue.team} spokenTeamName={cue.spokenTeamName} results={activeResults} duration={durationFrames} />
             ) : (
-              <PredictionGraphic />
+              <PredictionGraphic duration={durationFrames} />
             )}
           </Sequence>
         );
@@ -1749,15 +1751,17 @@ const BrunoSpotlight: React.FC = () => {
   );
 };
 
-const PredictionGraphic: React.FC = () => {
+const PredictionGraphic: React.FC<{ duration: number }> = ({ duration }) => {
 const frame = useCurrentFrame();
 
-const progress = interpolate(frame, [0, 12, 127, 136], [0, 1, 1, 0], {
+const fadeInFrames = Math.min(12, Math.max(1, Math.floor(duration / 4)));
+const fadeOutStart = Math.max(fadeInFrames, duration - 9);
+const progress = interpolate(frame, [0, fadeInFrames, fadeOutStart, duration], [0, 1, 1, 0], {
 extrapolateLeft: "clamp",
 extrapolateRight: "clamp",
 });
 
-const scale = interpolate(frame, [0, 12], [0.7, 1], {
+const scale = interpolate(frame, [0, fadeInFrames], [0.7, 1], {
 extrapolateLeft: "clamp",
 extrapolateRight: "clamp",
 });
