@@ -1,0 +1,42 @@
+[
+  {
+    "captionIndex": 6,
+    "kind": "player",
+    "team": "home",
+    "name": "Evanilson",
+    "image": "assets/players/evanilson__bournemouth.png",
+    "role": "FORWARD",
+    "offsetSeconds": 0
+  },
+  {
+    "captionIndex": 7,
+    "kind": "tactical",
+    "type": "high-press",
+    "title": "BOU · HIGH PRESSING",
+    "subtitle": "Close Hull’s build-up and force mistakes",
+    "triggerText": "ဖိအားပေးမှုက"
+  },
+  {
+    "captionIndex": 8,
+    "kind": "player",
+    "team": "away",
+    "name": "Oliver McBurnie",
+    "image": "assets/players/oliver-mcburnie__hull-city.png",
+    "role": "FORWARD",
+    "offsetSeconds": 0
+  },
+  {
+    "captionIndex": 11,
+    "kind": "tactical",
+    "type": "counter",
+    "title": "HUL · COUNTER ATTACK",
+    "subtitle": "Exploit space behind Bournemouth’s advancing defence",
+    "triggerText": "တန်ပြန်တိုက်စစ်"
+  },
+  {
+    "captionIndex": 12,
+    "kind": "prediction",
+    "startTriggerText": "ဘောလုံးဒေတာ",
+    "endTriggerText": "ခန့်မှန်းထားပါတယ်"
+  }
+]

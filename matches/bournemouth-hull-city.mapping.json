@@ -1,0 +1,29 @@
+{
+  "match_key": "bournemouth-hull-city",
+  "replacements": [
+    {
+      "source": "Premier League",
+      "target": "ပရီးမီယာလိ"
+    },
+    {
+      "source": "Bournemouth",
+      "target": "ဘုန်းမောက်"
+    },
+    {
+      "source": "Hull City",
+      "target": "ဟူးစီတီး"
+    },
+    {
+      "source": "Hull",
+      "target": "ဟူး"
+    },
+    {
+      "source": "Evanilson",
+      "target": "အီဗာနီလ်ဆန်"
+    },
+    {
+      "source": "Oliver McBurnie",
+      "target": "အိုလီမက်ဘန်းနီ"
+    }
+  ]
+}
