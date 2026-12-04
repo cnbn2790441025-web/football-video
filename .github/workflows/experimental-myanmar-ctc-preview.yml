@@ -41,6 +41,18 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra fontconfig
           fc-cache -f
 
+      - name: Fetch latest team results
+        env:
+          MATCH_KEY: ${{ inputs.match_key }}
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+        run: |
+          set -euo pipefail
+          MATCH_FILE="matches/${MATCH_KEY}.json"
+
+          if ! node scripts/fetch-team-results.js "$MATCH_FILE"; then
+            echo "::warning::Latest team results could not be fetched. Existing results data will be used if available."
+          fi
+
       - name: Prepare metadata-selected assets and visual data
         env:
           MATCH_KEY: ${{ inputs.match_key }}
