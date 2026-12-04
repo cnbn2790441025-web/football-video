@@ -3,25 +3,10 @@ name: Render Match Prediction Overlay
 on:
   workflow_dispatch:
     inputs:
-      home_team:
-        description: "Home team name"
+      prediction:
+        description: "Prediction text"
         required: true
-        default: "ARSENAL"
-        type: string
-      away_team:
-        description: "Away team name"
-        required: true
-        default: "EVERTON"
-        type: string
-      home_score:
-        description: "Predicted home score"
-        required: true
-        default: "2"
-        type: string
-      away_score:
-        description: "Predicted away score"
-        required: true
-        default: "1"
+        default: "MATCH PREVIEW"
         type: string
 
 jobs:
@@ -44,16 +29,11 @@ jobs:
         run: |
           mkdir -p out
           npx remotion render src/prediction-overlay-index.ts PredictionOverlay out/match-prediction-overlay.mov \
-            --props='{"homeTeam":"${{ inputs.home_team }}","awayTeam":"${{ inputs.away_team }}","homeScore":${{ inputs.home_score }},"awayScore":${{ inputs.away_score }}}' \
+            --props='{"prediction":"${{ inputs.prediction }}"}' \
             --codec prores \
             --prores-profile 4444 \
             --pixel-format yuva444p10le \
             --image-format png
-
-      - name: Install FFmpeg tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
 
       - name: Verify alpha channel
         run: |

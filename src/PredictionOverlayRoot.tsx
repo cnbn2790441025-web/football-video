@@ -6,10 +6,7 @@ import {
 } from "./PredictionOverlayComposition";
 
 const defaultProps: PredictionOverlayProps = {
-  homeTeam: "ARSENAL",
-  awayTeam: "EVERTON",
-  homeScore: 2,
-  awayScore: 1,
+  prediction: "MATCH PREVIEW",
 };
 
 export const PredictionOverlayRoot: React.FC = () => {
