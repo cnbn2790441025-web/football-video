@@ -30,7 +30,7 @@ export const PredictionOverlayComposition: React.FC<PredictionOverlayProps> = ({
     extrapolateRight: "clamp",
   });
 
-  const glow = 0.55 + Math.sin(frame / 18) * 0.18;
+  const glow = 0.55 + Math.sin(frame / 12) * 0.3;
 
   return (
     <AbsoluteFill
@@ -44,24 +44,47 @@ export const PredictionOverlayComposition: React.FC<PredictionOverlayProps> = ({
       <div
         style={{
           position: "relative",
-          width: 900,
-          padding: "48px 54px 44px",
+          width: 960,
+          padding: "28px 34px 26px",
           boxSizing: "border-box",
           overflow: "hidden",
-          borderRadius: 28,
-          border: "2px solid rgba(255, 205, 105, 0.9)",
-          background: "rgba(8, 13, 24, 0.78)",
-          boxShadow: `0 0 ${24 + glow * 22}px rgba(255, 177, 67, ${glow})`,
           opacity: entrance,
-          transform: `translateY(${(1 - entrance) * 34}px) scale(${0.96 + entrance * 0.04})`,
+          transform: `translateY(${(1 - entrance) * 24}px) scale(${0.97 + entrance * 0.03})`,
         }}
       >
+        {/* Outer thin border */}
         <div
           style={{
             position: "absolute",
             inset: 0,
+            border: `2px solid rgba(255, 210, 125, ${0.75 + glow * 0.2})`,
+            pointerEvents: "none",
+            boxShadow: `0 0 ${8 + glow * 12}px rgba(255, 190, 95, ${glow * 0.55})`,
+          }}
+        />
+
+        {/* Inner thin border */}
+        <div
+          style={{
+            position: "absolute",
+            inset: 7,
+            border: "1px solid rgba(255, 255, 255, 0.72)",
+            pointerEvents: "none",
+          }}
+        />
+
+        {/* Moving light only; no panel fill */}
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            width: 180,
             background:
-              "linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.18) 48%, rgba(255,220,160,0.32) 50%, transparent 68%)",
+              "linear-gradient(90deg, transparent, rgba(255,255,255,0.8), rgba(255,220,155,0.95), transparent)",
+            filter: "blur(5px)",
+            opacity: glow,
             transform: `translateX(${sweepX}px)`,
             pointerEvents: "none",
           }}
@@ -72,11 +95,11 @@ export const PredictionOverlayComposition: React.FC<PredictionOverlayProps> = ({
             position: "relative",
             textAlign: "center",
             color: "#FFD98A",
-            fontSize: 36,
-            fontWeight: 800,
-            letterSpacing: 8,
-            marginBottom: 24,
-            textShadow: "0 0 18px rgba(255,190,90,0.65)",
+            fontSize: 32,
+            fontWeight: 900,
+            letterSpacing: 7,
+            marginBottom: 14,
+            textShadow: `0 0 ${12 + glow * 14}px rgba(255,190,90,${glow})`,
           }}
         >
           MATCH PREDICTION
@@ -88,16 +111,16 @@ export const PredictionOverlayComposition: React.FC<PredictionOverlayProps> = ({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 28,
+            gap: 30,
             color: "#FFFFFF",
             fontSize: 112,
             fontWeight: 900,
-            lineHeight: 1.1,
-            textShadow: "0 0 24px rgba(255,205,120,0.5)",
+            lineHeight: 1.05,
+            textShadow: `0 0 ${14 + glow * 18}px rgba(255,205,120,${glow})`,
           }}
         >
           <span>{homeScore}</span>
-          <span style={{ color: "#FFD98A", fontSize: 88 }}>:</span>
+          <span style={{ color: "#FFD98A", fontSize: 82 }}>:</span>
           <span>{awayScore}</span>
         </div>
 
@@ -107,17 +130,28 @@ export const PredictionOverlayComposition: React.FC<PredictionOverlayProps> = ({
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            gap: 24,
-            marginTop: 26,
+            gap: 18,
+            marginTop: 16,
             color: "#FFFFFF",
-            fontSize: 30,
-            fontWeight: 800,
-            letterSpacing: 2,
+            fontSize: 60,
+            fontWeight: 900,
+            letterSpacing: 1,
+            lineHeight: 1,
             textAlign: "center",
+            textShadow: "0 2px 8px rgba(0,0,0,0.85)",
           }}
         >
           <div style={{ flex: 1 }}>{homeTeam}</div>
-          <div style={{ color: "#FFD98A", fontSize: 22 }}>VS</div>
+          <div
+            style={{
+              color: "#FFD98A",
+              fontSize: 22,
+              flexShrink: 0,
+              textShadow: "0 0 10px rgba(255,190,90,0.8)",
+            }}
+          >
+            VS
+          </div>
           <div style={{ flex: 1 }}>{awayTeam}</div>
         </div>
       </div>
