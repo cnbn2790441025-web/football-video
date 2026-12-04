@@ -41,6 +41,20 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra fontconfig
           fc-cache -f
 
+      - name: Diagnose football-data.org API response
+        env:
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+        run: |
+          set -euo pipefail
+          HTTP_CODE=$(curl -sS --connect-timeout 15 --max-time 40 -o /tmp/football-data-response.json -w '%{http_code}' -H "X-Auth-Token: ${FOOTBALL_DATA_API_KEY}" https://api.football-data.org/v4/competitions/PL/teams)
+          echo "football-data.org HTTP status: $HTTP_CODE"
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "API error response:"
+            cat /tmp/football-data-response.json
+          else
+            echo "API endpoint accepted the request."
+          fi
+
       - name: Fetch latest team results
         env:
           MATCH_KEY: ${{ inputs.match_key }}
