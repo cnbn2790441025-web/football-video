@@ -1926,3 +1926,14 @@ export const SilentMatchPreviewEntry: React.FC = () => (
     height={1920}
   />
 );
+
+export const SilentMatchPreview65Entry: React.FC = () => (
+  <Composition
+    id="SilentMatchPreview65"
+    component={SilentComposition}
+    durationInFrames={1950}
+    fps={30}
+    width={1080}
+    height={1920}
+  />
+);

@@ -63,12 +63,15 @@ jobs:
       - name: Render Silent Version
         run: |
           mkdir -p out
-          npx remotion render src/silent-index.ts SilentMatchPreview out/silent_match_preview.mp4 --gl=swangle
+          npx remotion render src/silent-index.ts SilentMatchPreview out/silent_match_preview_55s.mp4 --gl=swangle
+          npx remotion render src/silent-index.ts SilentMatchPreview65 out/silent_match_preview_65s.mp4 --gl=swangle
 
       - name: Upload Silent Video
         uses: actions/upload-artifact@v4
         with:
           name: Silent-Football-Preview
-          path: out/silent_match_preview.mp4
+          path: |
+            out/silent_match_preview_55s.mp4
+            out/silent_match_preview_65s.mp4
           if-no-files-found: error
           retention-days: 14
