@@ -149,6 +149,15 @@ jobs:
               --output src/activeCaptions.json
           fi
 
+      - name: Fetch latest team results
+        env:
+          MATCH_KEY: ${{ inputs.match_key }}
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+        run: |
+          set -euo pipefail
+          MATCH_FILE="matches/${MATCH_KEY}.json"
+          node scripts/fetch-team-results.js "$MATCH_FILE"
+
       - name: Generate and merge narration cues
         env:
           MATCH_KEY: ${{ inputs.match_key }}

@@ -191,6 +191,7 @@ def write_fallback(captions, output_path, reason):
                 "text": text[a:b],
                 "start": cursor,
                 "end": max(cursor, end),
+                "timingSource": "estimated",
             })
             cursor = end
 
@@ -229,7 +230,26 @@ def main():
         if not path.is_file():
             raise FileNotFoundError(path)
 
-    mapping = {"replacements": []}
+    global_mapping_path = ROOT / "data" / "player-name-mapping.json"
+    global_replacements = []
+
+    if global_mapping_path.is_file():
+        global_mapping = json.loads(
+            global_mapping_path.read_text(encoding="utf-8")
+        )
+        entries = global_mapping.get("entries", [])
+        if not isinstance(entries, list):
+            raise ValueError("Global player mapping entries must be a list.")
+
+        for item in entries:
+            if not isinstance(item, dict) or not item.get("source") or not item.get("target"):
+                raise ValueError("Every global mapping entry needs source and target.")
+            global_replacements.append({
+                "source": item["source"],
+                "target": item["target"],
+            })
+
+    match_replacements = []
     if args.mapping:
         mapping_path = ROOT / args.mapping
         if not mapping_path.is_file():
@@ -237,6 +257,15 @@ def main():
         mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
         if mapping.get("match_key") != args.match_key:
             raise ValueError("Mapping match_key does not match selected match.")
+        match_replacements = mapping.get("replacements", [])
+
+    match_sources = {
+        item["source"].casefold() for item in match_replacements
+    }
+    replacements = [
+        item for item in global_replacements
+        if item["source"].casefold() not in match_sources
+    ] + match_replacements
 
     captions = read_srt_fallback(srt_path)
 
@@ -244,7 +273,7 @@ def main():
         base = load_base()
         original_text, source_spans = base.combine(captions)
         transformed_text, char_map, replacement_log = apply_replacements(
-            original_text, mapping.get("replacements", [])
+            original_text, replacements
         )
         transformed_text, char_map = normalize_with_map(transformed_text, char_map)
         latin_words = sorted(set(re.findall(
@@ -349,7 +378,9 @@ def main():
             if word_tokens:
                 word_start = min(t["start_seconds"] for t in word_tokens)
                 word_end = max(t["end_seconds"] for t in word_tokens)
+                timing_source = "ctc"
             else:
+                timing_source = "estimated"
                 caption_groups = groups
                 total_weight = sum(max(1, y - x) for x, y in caption_groups)
                 prior_weight = sum(
@@ -373,6 +404,7 @@ def main():
                 "text": caption_text[local_a:local_b],
                 "start": word_start,
                 "end": word_end,
+                "timingSource": timing_source,
             })
 
         if not words:
@@ -398,6 +430,8 @@ def main():
     print("Match:", args.match_key)
     print("Captions:", len(output_captions))
     print("Aligned tokens:", len(aligned))
+    print("Global mapping entries:", len(global_replacements))
+    print("Match mapping entries:", len(match_replacements))
     print("Replacement count:", len(replacement_log))
     print("Mean frame score:", score)
     print("Output:", output_path)

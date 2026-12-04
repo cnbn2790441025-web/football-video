@@ -293,13 +293,51 @@ function detectTactical(captions, match) {
   return cues.sort((a, b) => a.captionIndex - b.captionIndex);
 }
 
-function detectResults(captions, match, results, mapping, teamNameMapping) {
+function detectResults(captions, ctcCaptions, match, results, mapping, teamNameMapping) {
   const cues = [];
   if (!results) return cues;
 
-  const recentFormPattern = /(နောက်ဆုံး(?:ငါး|၅|5|five)ပွဲ|last\s*(?:five|5))/i;
-  const headToHeadPattern = /(ထိပ်တိုက်|တွေ့ဆုံမှု|head\s*to\s*head|h2h)/i;
+  if (!Array.isArray(ctcCaptions) || !ctcCaptions.length) {
+    console.log("RECENT FORM OMITTED: CTC word timings unavailable");
+    return cues;
+  }
+
   const entries = Array.isArray(teamNameMapping?.entries) ? teamNameMapping.entries : [];
+  const segments = [];
+  let segment = [];
+
+  const flushSegment = () => {
+    if (segment.length) segments.push(segment);
+    segment = [];
+  };
+
+  for (let ci = 0; ci < ctcCaptions.length; ci++) {
+    const words = ctcCaptions[ci]?.words;
+    if (!Array.isArray(words)) {
+      flushSegment();
+      continue;
+    }
+
+    for (const word of words) {
+      const a = Number(word?.start);
+      const b = Number(word?.end);
+      if (word?.timingSource !== "ctc" || !Number.isFinite(a) ||
+          !Number.isFinite(b) || b <= a) {
+        flushSegment();
+        continue;
+      }
+
+      const token = normalize(word.text || "").replace(/\s+/g, "");
+      for (const char of token) {
+        segment.push({ char, start: a, end: b, captionIndex: ci + 1 });
+      }
+    }
+  }
+  flushSegment();
+
+  const recentForms = ["ငါး", "၅", "5"].map(
+    n => normalize("နောက်ဆုံး" + n + "ပွဲ").replace(/\s+/g, "")
+  );
 
   for (const side of ["home", "away"]) {
     const data = results[side];
@@ -324,53 +362,71 @@ function detectResults(captions, match, results, mapping, teamNameMapping) {
       item?.source && [teamName, shortName].some(name => name && sameTeam(name, item.source))
     );
     const aliases = [entry?.target, ...(entry?.aliases || [])]
-      .filter(Boolean).map(normalize);
+      .filter(Boolean)
+      .map(value => normalize(value).replace(/\s+/g, ""))
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
 
     if (!aliases.length) {
-      console.log("RESULTS NOT FOUND: " + side + " team mapping");
+      console.log("RECENT FORM OMITTED: " + side + " team mapping unavailable");
       continue;
     }
 
-    let occurrence = null;
-    for (let i = 0; i < captions.length; i++) {
-      const text = captions[i].text;
-      const phrase = recentFormPattern.exec(text);
-      recentFormPattern.lastIndex = 0;
-      if (!phrase) continue;
+    const particle = side === "home" ? "ဟာ" : "ကတော့";
+    const endNeedle = normalize(
+      side === "home" ? "ရပ်တည်ထားပါတယ်" : "ရပ်တည်နေပါတယ်"
+    ).replace(/\s+/g, "");
+    let found = null;
 
-      const beforePhrase = normalize(text.slice(0, phrase.index));
-      if (!aliases.some(alias => beforePhrase.includes(alias))) continue;
+    searchSegments:
+    for (const current of segments) {
+      const stream = current.map(item => item.char).join("");
+      for (const alias of aliases) {
+        for (const recent of recentForms) {
+          const startNeedle = alias + particle + recent;
+          let at = stream.indexOf(startNeedle);
+          while (at >= 0) {
+            const endAt = stream.indexOf(endNeedle, at + startNeedle.length);
 
-      const context = captions.slice(Math.max(0, i - 2), i + 1)
-        .map(c => c.text).join(" ");
-      if (headToHeadPattern.test(context)) continue;
+            if (endAt >= 0) {
+              const first = current[at];
+              const last = current[endAt + endNeedle.length - 1];
 
-      occurrence = {
-        captionIndex: i + 1,
-        startSeconds: captions[i].start,
-        endSeconds: captions[i].end
-      };
-      break;
+              if (first && last && last.end > first.start) {
+                found = {
+                  captionIndex: first.captionIndex,
+                  startSeconds: first.start,
+                  endSeconds: last.end
+                };
+                break searchSegments;
+              }
+            }
+
+            at = stream.indexOf(startNeedle, at + 1);
+          }
+        }
+      }
     }
 
-    if (!occurrence) {
-      console.log("RESULTS NOT FOUND: " + side + " team-specific recent-form mention");
+    if (!found) {
+      console.log("RECENT FORM OMITTED: " + side + " trigger or reliable CTC timing not found");
       continue;
     }
 
     cues.push({
-      captionIndex: occurrence.captionIndex,
+      captionIndex: found.captionIndex,
       kind: "results",
       team: side,
       spokenTeamName: entry.target,
-      startSeconds: occurrence.startSeconds,
-      endSeconds: occurrence.endSeconds
+      startSeconds: found.startSeconds,
+      endSeconds: found.endSeconds
     });
-    console.log("RESULTS: " + teamName + " (" + side + ")");
+    console.log("RECENT FORM CTC: " + teamName + " (" + side + ")");
   }
 
   return cues;
 }
+
 function detectEndingCues(captions) {
   const cues = [];
   let predictionAdded = false;
@@ -403,6 +459,10 @@ const teamNameMapping = fs.existsSync(teamNameMappingPath)
   ? readJson(teamNameMappingPath) : null;
 const subtitlePath = findSubtitle(match);
   const captions = parseSrt(fs.readFileSync(subtitlePath, "utf8"));
+    const ctcCaptionsPath = path.resolve("src/activeCaptions.json");
+    const ctcCaptions = fs.existsSync(ctcCaptionsPath)
+      ? readJson(ctcCaptionsPath)
+      : [];
     const resultsPath = absoluteMatchPath.replace(/\.json$/i, ".results.json");
     const results = fs.existsSync(resultsPath) ? readJson(resultsPath) : null;
 
@@ -412,7 +472,7 @@ const subtitlePath = findSubtitle(match);
   const generatedCues = [
     ...findPlayerMentions(captions, registry, match, diagnostics, playerNameMapping),
     ...detectTactical(captions, match),
-    ...detectResults(captions, match, results, mapping, teamNameMapping),
+    ...detectResults(captions, ctcCaptions, match, results, mapping, teamNameMapping),
     ...detectEndingCues(captions),
   ];
 

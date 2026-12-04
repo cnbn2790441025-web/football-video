@@ -716,8 +716,14 @@ const CueTimeline: React.FC = () => {
           (startFrame) => startFrame > from
         );
 
+        const resultsEndFrame =
+          cue.kind === "results" && Number.isFinite(cue.endSeconds)
+            ? Math.max(from + 1, Math.round(cue.endSeconds! * 30))
+            : videoDurationInFrames;
+
         const cueEndFrame = Math.min(
           nextCueStartFrame ?? videoDurationInFrames,
+          resultsEndFrame,
           audienceQuestionStartFrame,
           videoDurationInFrames,
         );
