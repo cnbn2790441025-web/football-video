@@ -35,6 +35,9 @@ jobs:
             --pixel-format yuva444p10le \
             --image-format png
 
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Verify alpha channel
         run: |
           ffprobe -v error -select_streams v:0 \
