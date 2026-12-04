@@ -2,6 +2,12 @@ name: Render Silent Football Preview
 
 on:
   workflow_dispatch:
+    inputs:
+      match_key:
+        description: "Match key from the matches folder"
+        required: true
+        default: "arsenal-everton"
+        type: string
 
 permissions:
   contents: read
@@ -23,6 +29,36 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Select match data
+        env:
+          MATCH_KEY: ${{ inputs.match_key }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$MATCH_KEY" =~ ^[a-z0-9-]+$ ]]; then
+            echo "Invalid match key: $MATCH_KEY"
+            exit 1
+          fi
+
+          MATCH_FILE="matches/${MATCH_KEY}.json"
+          if [[ ! -f "$MATCH_FILE" ]]; then
+            echo "Match file not found: $MATCH_FILE"
+            exit 1
+          fi
+
+          cp "$MATCH_FILE" src/matchData.json
+
+          node - "$MATCH_FILE" <<'NODE'
+          const fs = require("fs");
+          const data = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          for (const field of ["homeLogo", "awayLogo"]) {
+            const asset = data[field];
+            if (!asset || !fs.existsSync(`public/${asset}`)) {
+              throw new Error(`Missing ${field} asset: ${asset}`);
+            }
+          }
+          console.log(`Selected: ${data.homeTeam} vs ${data.awayTeam}`);
+          NODE
 
       - name: Render Silent Version
         run: |
