@@ -1,0 +1,65 @@
+name: Render Match Prediction Overlay
+
+on:
+  workflow_dispatch:
+    inputs:
+      home_team:
+        description: "Home team name"
+        required: true
+        default: "ARSENAL"
+        type: string
+      away_team:
+        description: "Away team name"
+        required: true
+        default: "EVERTON"
+        type: string
+      home_score:
+        description: "Predicted home score"
+        required: true
+        default: "2"
+        type: string
+      away_score:
+        description: "Predicted away score"
+        required: true
+        default: "1"
+        type: string
+
+jobs:
+  render_prediction_overlay:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Render transparent prediction overlay
+        run: |
+          mkdir -p out
+          npx remotion render src/prediction-overlay-index.ts PredictionOverlay out/match-prediction-overlay.mov \
+            --props='{"homeTeam":"${{ inputs.home_team }}","awayTeam":"${{ inputs.away_team }}","homeScore":${{ inputs.home_score }},"awayScore":${{ inputs.away_score }}}' \
+            --codec prores \
+            --prores-profile 4444 \
+            --pixel-format yuva444p10le \
+            --image-format png
+
+      - name: Verify alpha channel
+        run: |
+          ffprobe -v error -select_streams v:0 \
+            -show_entries stream=codec_name,pix_fmt,width,height \
+            -of default=noprint_wrappers=1 out/match-prediction-overlay.mov
+
+      - name: Upload overlay
+        uses: actions/upload-artifact@v4
+        with:
+          name: Match-Prediction-Overlay
+          path: out/match-prediction-overlay.mov
+          if-no-files-found: error
+          retention-days: 14
