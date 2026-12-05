@@ -5,7 +5,7 @@ on:
     inputs:
       prediction:
         description: "Prediction text"
-        required: true
+        required: false
         default: ""
         type: string
 
