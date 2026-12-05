@@ -84,6 +84,7 @@ export const PredictionOverlayComposition: React.FC<PredictionOverlayProps> = ({
           style={{
             position: "relative",
             zIndex: 1,
+            minHeight: 44,
             fontFamily: "Arial, Helvetica, sans-serif",
             lineHeight: 1.05,
             color: "#FFFFFF",
@@ -93,7 +94,7 @@ export const PredictionOverlayComposition: React.FC<PredictionOverlayProps> = ({
             textShadow: "0 0 22px rgba(255,45,45,0.95)",
           }}
         >
-          {prediction || "MATCH PREDICTION"}
+          {prediction || ""}
         </div>
       </div>
     </AbsoluteFill>

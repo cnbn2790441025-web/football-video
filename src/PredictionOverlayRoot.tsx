@@ -6,7 +6,7 @@ import {
 } from "./PredictionOverlayComposition";
 
 const defaultProps: PredictionOverlayProps = {
-  prediction: "MATCH PREVIEW",
+  prediction: "",
 };
 
 export const PredictionOverlayRoot: React.FC = () => {

@@ -6,7 +6,7 @@ on:
       prediction:
         description: "Prediction text"
         required: true
-        default: "MATCH PREVIEW"
+        default: ""
         type: string
 
 jobs:
