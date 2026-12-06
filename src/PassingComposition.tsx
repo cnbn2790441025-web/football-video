@@ -106,32 +106,32 @@ const Passing: React.FC = () => {
   const ballX = interpolate(
     frame,
     [0, 25, 58, 68, 101, 112, 145, 155, 188, 210],
-    [450, 450, 315, 315, 520, 520, 390, 390, 575, 575],
+    [450, 450, 170, 170, 430, 430, 700, 700, 520, 520],
     clamp,
   );
   const ballY = interpolate(
     frame,
     [0, 25, 58, 68, 101, 112, 145, 155, 188, 210],
-    [700, 700, 610, 610, 520, 520, 690, 690, 480, 480],
+    [900, 900, 520, 520, 300, 300, 390, 390, 170, 170],
     clamp,
   );
 
-  const runnerX = interpolate(frame, [0, 80, 120, 165, 210], [600, 600, 540, 480, 450], clamp);
-  const runnerY = interpolate(frame, [0, 80, 120, 165, 210], [760, 760, 650, 520, 400], clamp);
-  const supportX = interpolate(frame, [0, 100, 150, 210], [250, 250, 320, 390], clamp);
-  const supportY = interpolate(frame, [0, 100, 150, 210], [760, 760, 680, 590], clamp);
+  const runnerX = interpolate(frame, [0, 58, 101, 145, 188, 210], [600, 600, 500, 610, 520, 520], clamp);
+  const runnerY = interpolate(frame, [0, 58, 101, 145, 188, 210], [900, 900, 600, 500, 260, 260], clamp);
+  const supportX = interpolate(frame, [0, 58, 101, 145, 188, 210], [250, 250, 300, 430, 430, 430], clamp);
+  const supportY = interpolate(frame, [0, 58, 101, 145, 188, 210], [900, 900, 720, 560, 350, 350], clamp);
 
   const show = (start: number, end: number) =>
     interpolate(frame, [start, start + 7, end - 7, end], [0, 1, 1, 0], clamp);
 
   const phase =
     frame < 58
-      ? "SHORT PASS"
+      ? "LONG SWITCH TO WING"
       : frame < 112
-        ? "ONE-TOUCH COMBINATION"
+        ? "FORWARD THROUGH PASS"
         : frame < 155
-          ? "GIVE AND GO"
-          : "FIND THE FREE PLAYER";
+          ? "ONE-TOUCH COMBINATION"
+          : "PASS INTO ATTACKING SPACE";
 
   const progress = interpolate(frame, [0, 18], [0, 1], clamp);
 
@@ -187,21 +187,21 @@ const Passing: React.FC = () => {
           <Player x={450} y={835} color={BLUE} label="6" />
 
           {/* Passing team */}
-          <Player x={450} y={700} color={RED} label="6" />
-          <Player x={315} y={610} color={RED} label="8" />
-          <Player x={520} y={520} color={RED} label="10" />
+          <Player x={450} y={900} color={RED} label="6" />
+          <Player x={170} y={520} color={RED} label="LW" />
+          <Player x={700} y={390} color={RED} label="RW" />
+          <Player x={520} y={170} color={RED} label="CF" />
           <Player x={390} y={690} color={RED} label="CM" />
-          <Player x={575} y={480} color={RED} label="RW" />
           <Player x={runnerX} y={runnerY} color={RED} label="ST" scale={1.12} />
           <Player x={supportX} y={supportY} color={RED} label="LB" />
           <Player x={300} y={900} color={RED} label="CB" />
           <Player x={600} y={900} color={RED} label="CB" />
 
           {/* Passing combinations */}
-          <PassArrow x1={450} y1={700} x2={315} y2={610} opacity={show(25, 65)} />
-          <PassArrow x1={315} y1={610} x2={520} y2={520} opacity={show(68, 108)} />
-          <PassArrow x1={520} y1={520} x2={390} y2={690} opacity={show(112, 152)} />
-          <PassArrow x1={390} y1={690} x2={575} y2={480} opacity={show(155, 195)} />
+          <PassArrow x1={450} y1={900} x2={170} y2={520} opacity={show(25, 65)} />
+          <PassArrow x1={170} y1={520} x2={430} y2={300} opacity={show(68, 108)} />
+          <PassArrow x1={430} y1={300} x2={700} y2={390} opacity={show(112, 152)} />
+          <PassArrow x1={700} y1={390} x2={520} y2={170} opacity={show(155, 195)} />
 
           {/* Ball */}
           <Ball x={ballX} y={ballY} />
