@@ -1,0 +1,36 @@
+name: Render Midfield Control
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render-midfield-control:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgbm-dev ffmpeg fonts-noto-core fontconfig
+          fc-cache -f
+
+      - name: Render Midfield Control
+        run: npx remotion render MidfieldControl out/midfield-control.mp4 --gl=swangle
+
+      - name: Upload video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: midfield-control
+          path: out/midfield-control.mp4
+          retention-days: 14

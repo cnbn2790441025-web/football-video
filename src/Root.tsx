@@ -4,6 +4,7 @@ import { OverlappingUnderlappingEntry } from "./OverlappingUnderlappingCompositi
 import { ThroughBallAttackEntry } from "./ThroughBallComposition";
 import { CutbackAttackEntry } from "./CutbackAttackComposition";
 import { CounterAttackEntry } from "./CounterAttackComposition";
+import { MidfieldControlEntry } from "./MidfieldControlComposition";
 import { HighPressEntry } from "./HighPressComposition";
 import { LowBlockEntry } from "./LowBlockComposition";
 import { MidBlockEntry } from "./MidBlockComposition";
@@ -48,6 +49,7 @@ export const RemotionRoot: React.FC = () => {
       <ThroughBallAttackEntry />
       <CutbackAttackEntry />
       <CounterAttackEntry />
+      <MidfieldControlEntry />
       <HighPressEntry />
       <LowBlockEntry />
       <MidBlockEntry />
