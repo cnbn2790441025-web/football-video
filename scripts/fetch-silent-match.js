@@ -104,7 +104,6 @@ async function main() {
   endDate.setUTCDate(endDate.getUTCDate() + 370);
 
   console.log("Loading competitions available to this API key...");
-
   const competitionData = await apiGet("/competitions");
   const competitions = (competitionData.competitions || [])
     .map(item => item.code)
@@ -115,36 +114,54 @@ async function main() {
   }
 
   console.log(`Accessible competitions: ${competitions.length}`);
-
-  const query = new URLSearchParams({
-    dateFrom: dateString(today),
-    dateTo: dateString(endDate),
-    competitions: competitions.join(","),
-    limit: "500",
-  });
-
   console.log(`Searching fixture: ${matchKey}`);
 
-  const matchData = await apiGet(`/matches?${query}`);
   const requestedKey = normalizeKey(matchKey);
+  let fixture = null;
+  let windowStart = new Date(today);
 
-  const candidates = (matchData.matches || [])
-    .filter(match => {
-      if (!match.homeTeam?.name || !match.awayTeam?.name) return false;
+  while (windowStart <= endDate && !fixture) {
+    const windowEnd = new Date(windowStart);
+    windowEnd.setUTCDate(windowEnd.getUTCDate() + 9);
 
-      const variants = matchKeyVariants(
-        match.homeTeam.name,
-        match.awayTeam.name
-      );
+    if (windowEnd > endDate) {
+      windowEnd.setTime(endDate.getTime());
+    }
 
-      return variants.some(
-        variant => normalizeKey(variant) === requestedKey
-      );
-    })
-    .filter(match => match.status !== "CANCELLED")
-    .sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate));
+    const query = new URLSearchParams({
+      dateFrom: dateString(windowStart),
+      dateTo: dateString(windowEnd),
+      competitions: competitions.join(","),
+      limit: "500",
+    });
 
-  const fixture = candidates[0];
+    console.log(
+      `Checking fixtures: ${dateString(windowStart)} to ${dateString(windowEnd)}`
+    );
+
+    const matchData = await apiGet(`/matches?${query}`);
+
+    const candidates = (matchData.matches || [])
+      .filter(match => {
+        if (!match.homeTeam?.name || !match.awayTeam?.name) return false;
+
+        const variants = matchKeyVariants(
+          match.homeTeam.name,
+          match.awayTeam.name
+        );
+
+        return variants.some(
+          variant => normalizeKey(variant) === requestedKey
+        );
+      })
+      .filter(match => match.status !== "CANCELLED")
+      .sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate));
+
+    fixture = candidates[0] || null;
+
+    windowStart = new Date(windowEnd);
+    windowStart.setUTCDate(windowStart.getUTCDate() + 1);
+  }
 
   if (!fixture) {
     throw new Error(
