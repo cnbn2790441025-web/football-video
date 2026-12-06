@@ -5,6 +5,7 @@ import { ThroughBallAttackEntry } from "./ThroughBallComposition";
 import { CutbackAttackEntry } from "./CutbackAttackComposition";
 import { CounterAttackEntry } from "./CounterAttackComposition";
 import { MidfieldControlEntry } from "./MidfieldControlComposition";
+import { PassingEntry } from "./PassingComposition";
 import { HighPressEntry } from "./HighPressComposition";
 import { LowBlockEntry } from "./LowBlockComposition";
 import { MidBlockEntry } from "./MidBlockComposition";
@@ -50,6 +51,7 @@ export const RemotionRoot: React.FC = () => {
       <CutbackAttackEntry />
       <CounterAttackEntry />
       <MidfieldControlEntry />
+      <PassingEntry />
       <HighPressEntry />
       <LowBlockEntry />
       <MidBlockEntry />
